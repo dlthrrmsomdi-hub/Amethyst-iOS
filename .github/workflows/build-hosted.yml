@@ -1,0 +1,33 @@
+name: Build Amethyst (GitHub-hosted)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci-hosted]
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '8'
+      - name: Select newest Xcode (26.x if installed)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+      - name: Install build tools
+        run: brew install cmake ldid make lld
+      - name: Build (TrollStore variant)
+        run: |
+          export PATH="$(brew --prefix lld)/bin:/opt/homebrew/bin:$PATH"
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=2 TROLLSTORE_JIT_ENT=1 BOOTJDK="$JAVA_HOME/bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amethyst-trollstore
+          path: artifacts/*.tipa
+          if-no-files-found: error
